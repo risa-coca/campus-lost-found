@@ -7,6 +7,12 @@ from app.models.user import User
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_current_admin)])
 
+
+def _clean(obj) -> dict:
+    """剔除 ORM 内部状态，避免序列化 _sa_instance_state 报错。"""
+    return {k: v for k, v in obj.__dict__.items() if not k.startswith("_sa")}
+
+
 @router.get("/dashboard")
 async def get_dashboard_stats(db: AsyncSession = Depends(get_db)):
     total_users = await db.scalar(select(func.count()).select_from(User))
@@ -25,7 +31,7 @@ async def get_dashboard_stats(db: AsyncSession = Depends(get_db)):
 async def list_all_items(db: AsyncSession = Depends(get_db)):
     # 后台获取所有物品
     result = await db.execute(select(Item).order_by(Item.created_at.desc()).limit(100))
-    return [item.__dict__ for item in result.scalars().all()]
+    return [_clean(item) for item in result.scalars().all()]
 
 @router.get("/claims")
 async def list_all_claims(db: AsyncSession = Depends(get_db)):
@@ -33,4 +39,4 @@ async def list_all_claims(db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Claim, Item).join(Item, Claim.item_id == Item.id).where(Claim.status == 0)
     )
-    return [{"claim": c.__dict__, "item": i.__dict__} for c, i in result.all()]
+    return [{"claim": _clean(c), "item": _clean(i)} for c, i in result.all()]

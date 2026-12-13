@@ -1,16 +1,13 @@
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from app.api.deps import get_current_user
 from app.config import settings
 from app.models.user import User
 
 router = APIRouter(prefix="/upload", tags=["upload"])
-
-UPLOAD_DIR = Path("static/uploads")
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 
@@ -22,11 +19,18 @@ async def upload_image(
 ):
     ext = Path(file.filename or "").suffix.lower()
     if ext not in ALLOWED_EXT:
-        return {"detail": "仅支持 jpg/png/webp"}
+        raise HTTPException(status_code=400, detail="仅支持 jpg/png/webp")
 
+    content = await file.read(settings.MAX_UPLOAD_BYTES + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="文件内容为空")
+    if len(content) > settings.MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="图片大小不能超过 5MB")
+
+    upload_dir = settings.static_path / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
     filename = f"{uuid.uuid4().hex}{ext}"
-    filepath = UPLOAD_DIR / filename
-    content = await file.read()
-    filepath.write_bytes(content)
+    (upload_dir / filename).write_bytes(content)
 
-    return {"url": f"{settings.PUBLIC_BASE_URL}/static/uploads/{filename}"}
+    base = settings.PUBLIC_BASE_URL.rstrip("/")
+    return {"url": f"{base}/static/uploads/{filename}"}

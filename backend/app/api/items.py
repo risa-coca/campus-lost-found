@@ -46,10 +46,10 @@ async def create_item(
 async def list_items(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
-    type: int | None = Query(None),
-    category: str | None = Query(None),
-    keyword: str | None = Query(None),
-    status: int = Query(0),
+    type: int | None = Query(None, ge=0, le=1),
+    category: str | None = Query(None, max_length=32),
+    keyword: str | None = Query(None, max_length=128),
+    status: int = Query(0, ge=0, le=3),
     db: AsyncSession = Depends(get_db),
 ):
     conditions = [Item.status == status]
@@ -58,8 +58,15 @@ async def list_items(
     if category:
         conditions.append(Item.category == category)
     if keyword:
-        like = f"%{keyword}%"
-        conditions.append(or_(Item.title.like(like), Item.description.like(like)))
+        # 转义 LIKE 通配符，避免用户输入 %/_ 造成非预期匹配
+        escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{escaped}%"
+        conditions.append(
+            or_(
+                Item.title.like(like, escape="\\"),
+                Item.description.like(like, escape="\\"),
+            )
+        )
 
     total = await db.scalar(select(func.count()).select_from(Item).where(*conditions))
     result = await db.execute(
@@ -113,6 +120,8 @@ async def close_item(
         raise HTTPException(status_code=404, detail="物品不存在")
     if item.user_id != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="无权操作")
+    if item.status == 3:
+        raise HTTPException(status_code=400, detail="物品已关闭")
     item.status = 3
     await db.commit()
     await db.refresh(item)

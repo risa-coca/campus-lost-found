@@ -27,8 +27,8 @@ import { ElMessage } from 'element-plus'
 const router = useRouter()
 const loading = ref(false)
 const form = ref({
-  username: 'admin', // 方便测试默认填好
-  password: '123456'
+  username: '',
+  password: ''
 })
 
 const login = async () => {

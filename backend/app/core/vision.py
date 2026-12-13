@@ -1,39 +1,66 @@
 import base64
-from app.config import settings
-from zai import ZhipuAiClient # 确保导入的是正确的类
+from pathlib import Path
 
-def analyze_image_with_glm(image_url: str, prompt: str = "请详细描述这张图片中的物品，包括它的类别、颜色、品牌、材质以及任何显著的特征。"):
-    """
-    调用智谱GLM-4.6V-Flash模型分析图片 (Base64方式)
-    """
+from app.config import settings
+
+
+def analyze_image_with_glm(
+    image_url: str,
+    prompt: str = "请详细描述这张图片中的物品，包括它的类别、颜色、品牌、材质以及任何显著的特征。",
+):
+    """调用智谱 GLM 视觉模型分析图片（Base64 方式）。"""
     api_key = settings.ZHIPU_API_KEY
     if not api_key:
-        print("未配置 ZHIPU_API_KEY")
-        return None
-        
-    # 1. 将本地图片文件读取并转为base64编码
-    local_path = image_url.split(settings.PUBLIC_BASE_URL)[-1].lstrip('/')
-    try:
-        with open(local_path, "rb") as f:
-            base64_image = base64.b64encode(f.read()).decode('utf-8')
-    except Exception as e:
-        print(f"读取本地图片失败: {e}")
         return None
 
-    # 2. 初始化客户端并调用
-    client = ZhipuAiClient(api_key=api_key)
+    # 延迟导入，避免未安装 SDK 时阻塞整个后端启动
     try:
+        from zai import ZhipuAiClient
+    except ImportError:
+        return None
+
+    # 安全：只接受本站 /static/uploads/ 下的图片，且解析后必须仍在上传目录内，
+    # 阻断 ../../ 等路径遍历，防止读取服务器任意文件并外发
+    base_url = settings.PUBLIC_BASE_URL.rstrip("/")
+    if not image_url.startswith(base_url + "/static/uploads/"):
+        return None
+    relative = image_url[len(base_url) :].lstrip("/")
+    upload_dir = (settings.static_path / "uploads").resolve()
+    try:
+        local_path = (settings.static_path / relative).resolve()
+    except (OSError, ValueError):
+        return None
+    if upload_dir not in local_path.parents or not local_path.is_file():
+        return None
+
+    try:
+        raw = local_path.read_bytes()
+    except OSError:
+        return None
+    if len(raw) > settings.MAX_UPLOAD_BYTES:
+        return None
+    base64_image = base64.b64encode(raw).decode("utf-8")
+
+    try:
+        client = ZhipuAiClient(api_key=api_key)
         response = client.chat.completions.create(
             model="glm-4.6v-flash",
-            messages=[{
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"}}
-                ]
-            }]
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:image/jpeg;base64,{base64_image}"
+                            },
+                        },
+                    ],
+                }
+            ],
         )
         return response.choices[0].message.content
-    except Exception as e:
-        print(f"视觉模型调用失败: {e}")
+    except Exception:
+        # 由调用方降级处理，不向客户端暴露下游错误
         return None

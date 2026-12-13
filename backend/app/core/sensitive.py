@@ -21,13 +21,13 @@ def check_text_safety(text: str) -> None:
             )
 
     # --- 2. 联系方式防泄漏（正则拦截） ---
-    # 拦截连续 8 位以上的数字（防手机号、QQ号）
-    if re.search(r'\d{8,}', text):
+    # 拦截连续 8 位以上数字，或带 -/空格 分隔的 11 位手机号
+    if re.search(r'\d{8,}', text) or re.search(r'\b1[3-9]\d(?:[-\s]?\d){7}\b', text):
         raise HTTPException(
-            status_code=400, 
+            status_code=400,
             detail="请勿在描述中直接填写手机号、QQ号等联系方式，以防隐私泄露。认证时会通过系统通知联系您。"
         )
-        
+
     # 拦截微信号、加V等引流词汇
     if re.search(r'(微信号|加微|加v|vx|wx)', text, re.IGNORECASE):
         raise HTTPException(

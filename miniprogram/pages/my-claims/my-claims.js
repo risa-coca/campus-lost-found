@@ -35,6 +35,23 @@ Page({
     } catch (e) {}
   },
 
+  // 修复：wxml 中“确认已拿到 / 确认已交还”绑定的 completeClaim 此前未定义
+  async completeClaim(e) {
+    const id = e.currentTarget.dataset.id
+    wx.showModal({
+      title: '确认完成交接',
+      content: '确认双方已当面核对并完成交接？完成后无法撤销。',
+      success: async (res) => {
+        if (!res.confirm) return
+        try {
+          await request({ url: `/api/claims/${id}/complete`, method: 'POST' })
+          wx.showToast({ title: '交接完成', icon: 'success' })
+          this.loadData()
+        } catch (e) {}
+      }
+    })
+  },
+
   goToChatRoom(e) {
     const { other, item } = e.currentTarget.dataset
     wx.navigateTo({ url: `/pages/chat-room/chat-room?other_id=${other}&item_id=${item}` })

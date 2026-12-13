@@ -3,19 +3,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_db
 from app.models.item import Match, Item
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 router = APIRouter(prefix="/matches", tags=["matches"])
 
 class MatchOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     lost_item_id: int
     found_item_id: int
     score: float
     explanation: str | None
-    
-    class Config:
-        from_attributes = True
 
 @router.get("/item/{item_id}", response_model=list[MatchOut])
 async def get_item_matches(item_id: int, db: AsyncSession = Depends(get_db)):

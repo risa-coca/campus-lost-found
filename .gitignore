@@ -1,21 +1,42 @@
-# 小程序缓存、依赖
+# ===== 环境与密钥（严禁提交，含数据库密码/微信密钥/API Key）=====
+.env
+.env.*
+!.env.example
+
+# ===== Python 编译产物与缓存 =====
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ===== 本地数据库 / 测试临时库 =====
+*.db
+*.sqlite
+*.sqlite3
+
+# ===== 运行时上传文件（用户数据，不入库）=====
+backend/static/uploads/
+
+# ===== 小程序缓存、依赖 =====
 node_modules/
 .DS_Store
 .vscode/
 .project.private.config.json
 
-# 压缩包、大文件
+# ===== 压缩包、大文件 =====
 *.zip
 *.rar
 *.7z
 *.pdf
 
-# 图片资源（如果不想上传截图）
+# ===== 图片资源（如果不想上传截图）=====
 images/*.png
 images/*.jpg
 images/*.jpeg
 images/*.gif
 
-# 日志
+# ===== 日志 =====
 logs/
 *.log

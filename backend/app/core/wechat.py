@@ -20,5 +20,6 @@ async def code2session(code: str) -> dict:
         data = resp.json()
 
     if "openid" not in data:
-        raise ValueError(f"wechat login failed: {data}")
+        # 不回显下游响应细节，防止泄露 appid/secret 相关信息
+        raise ValueError("wechat login failed")
     return data

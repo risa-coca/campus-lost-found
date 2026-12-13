@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api import auth, items, upload, claims,matches,chat,admin,messages
+from app.config import settings
 from app.database import Base, engine
 
 
@@ -17,15 +18,19 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="校园失物招领 API", lifespan=lifespan)
 
+origins = settings.cors_origin_list
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    # 浏览器不允许 "*" 与 credentials 同时使用，出现通配符时关闭凭据传递
+    allow_origins=origins,
+    allow_credentials="*" not in origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
+static_dir = settings.static_path
+static_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(items.router, prefix="/api")

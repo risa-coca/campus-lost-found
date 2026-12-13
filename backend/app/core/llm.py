@@ -26,6 +26,5 @@ def extract_item_attributes(title: str, description: str) -> dict:
         response.raise_for_status()
         result = response.json()
         return json.loads(result["response"])
-    except Exception as e:
-        print(f"LLM 抽取失败，降级处理: {e}")
+    except Exception:
         return {"color": "未知", "brand": "未知", "item_type": "其他", "special_marks": "无"}

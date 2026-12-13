@@ -1,43 +1,60 @@
 import os
-os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
 
-from sentence_transformers import SentenceTransformer
+os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+
 import numpy as np
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
 from app.models.item import Item
 
-# 全局加载模型，避免重复初始化
-print("正在加载嵌入模型 bge-small-zh-v1.5...")
-embedder = SentenceTransformer('BAAI/bge-small-zh-v1.5')
-print("模型加载完毕。")
+# 延迟加载，避免未安装/未缓存模型时整个后端无法启动
+_embedder = None
+_EMBEDDING_FAILED = False
+
+
+def get_embedder():
+    global _embedder, _EMBEDDING_FAILED
+    if _embedder is not None:
+        return _embedder
+    if _EMBEDDING_FAILED or not settings.ENABLE_EMBEDDING:
+        return None
+    try:
+        from sentence_transformers import SentenceTransformer
+
+        _embedder = SentenceTransformer("BAAI/bge-small-zh-v1.5")
+        return _embedder
+    except Exception:
+        _EMBEDDING_FAILED = True
+        return None
+
 
 async def find_candidates(db: AsyncSession, new_item: Item) -> list[tuple[Item, float]]:
-    """找出最相似的候选物品"""
-    # 1. 构造查询文本（标题 + 描述）
+    """找出最相似的候选物品；模型不可用时返回空列表。"""
+    embedder = get_embedder()
+    if embedder is None:
+        return []
+
     query_text = f"{new_item.title} {new_item.description}"
     query_vec = embedder.encode(query_text, normalize_embeddings=True)
-    
-    # 2. 从 MySQL 中获取相反的记录（如果是寻物，就查招领；反之亦然）
+
     opposite_type = 1 if new_item.type == 0 else 0
     result = await db.execute(
-        select(Item).where(Item.type == opposite_type, Item.status == 0)
+        select(Item).where(
+            Item.type == opposite_type,
+            Item.status == 0,
+            Item.id != new_item.id,
+        )
     )
     candidates = result.scalars().all()
-    
     if not candidates:
         return []
-        
-    # 3. 计算向量相似度
-    scored_candidates = []
+
+    scored = []
     for c in candidates:
-        # 这里为了演示，直接实时计算。生产环境可以缓存向量。
-        c_text = f"{c.title} {c.description}"
-        c_vec = embedder.encode(c_text, normalize_embeddings=True)
-        # 余弦相似度
-        score = np.dot(query_vec, c_vec)
-        scored_candidates.append((c, float(score)))
-        
-    # 4. 根据分数降序排序，取 Top 5
-    scored_candidates.sort(key=lambda x: x[1], reverse=True)
-    return scored_candidates[:5]
+        c_vec = embedder.encode(f"{c.title} {c.description}", normalize_embeddings=True)
+        scored.append((c, float(np.dot(query_vec, c_vec))))
+
+    scored.sort(key=lambda x: x[1], reverse=True)
+    return scored[:5]
